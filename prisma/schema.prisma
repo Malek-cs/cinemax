@@ -34,6 +34,13 @@ model CustomStreamOverride {
   @@index([tmdbId, mediaType])
 }
 
+// 3. إعدادات المنصة (وضع الصيانة وغيرها) بصيغة مفتاح/قيمة
+model SiteSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
 model User {
   id           String         @id @default(cuid())
   name         String?

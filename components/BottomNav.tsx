@@ -75,6 +75,10 @@ function NavItems() {
 }
 
 export default function BottomNav() {
+  const pathname = usePathname();
+  // لوحة التحكم لها قائمة تنقل خاصة بها
+  if (pathname.startsWith('/admin')) return null;
+
   return (
     <nav className="fixed bottom-0 inset-x-0 z-50 md:hidden bg-[#0a0a0f]/96 backdrop-blur-md border-t border-white/8">
       <div className="flex items-center justify-around h-14">

@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
+import {
+  ADMIN_COOKIE,
+  ADMIN_SESSION_MAX_AGE,
+  createAdminToken,
+} from "@/lib/adminAuth";
 
 const MAX_ATTEMPTS = 5;
 const BLOCK_TIME_MS = 15 * 60 * 1000;
@@ -237,36 +242,24 @@ export async function POST(req: Request) {
     // -----------------------------
     clearRateLimit(ip);
 
-    const now = Date.now();
-    const expiresAt = now + 7 * 24 * 60 * 60 * 1000;
-
-    const payload = JSON.stringify({
-      email: adminEmail,
-      exp: expiresAt,
-      iat: now,
-    });
-
-    const payloadBase64 = Buffer
-      .from(payload)
-      .toString("base64url");
-
-    const signature = crypto
-      .createHmac("sha256", sessionSecret)
-      .update(payloadBase64)
-      .digest("base64url");
-
-    const sessionToken = `${payloadBase64}.${signature}`;
+    const sessionToken = createAdminToken(adminEmail);
+    if (!sessionToken) {
+      return NextResponse.json(
+        { error: "Unauthorized" },
+        { status: 401 }
+      );
+    }
 
     const response = NextResponse.json({
       success: true,
     });
 
-    response.cookies.set("admin_session", sessionToken, {
+    response.cookies.set(ADMIN_COOKIE, sessionToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "strict",
       path: "/",
-      maxAge: 7 * 24 * 60 * 60,
+      maxAge: ADMIN_SESSION_MAX_AGE,
     });
 
     return response;

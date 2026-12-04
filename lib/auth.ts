@@ -2,19 +2,10 @@ import type { NextAuthOptions } from 'next-auth';
 import GoogleProvider from 'next-auth/providers/google';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import bcrypt from 'bcryptjs';
-import { PrismaClient } from '@prisma/client';
+import { db } from '@/lib/prisma';
 
-const globalForPrisma = globalThis as unknown as {
-  prisma: PrismaClient | undefined;
-};
+export { db };
 
-export const db =
-  globalForPrisma.prisma ??
-  new PrismaClient({
-    log: process.env.NODE_ENV === 'development' ? ['error', 'warn'] : ['error'],
-  });
-
-if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = db;
 if (!process.env.NEXTAUTH_SECRET) {
   throw new Error('CRITICAL SECURITY ERROR: NEXTAUTH_SECRET is not defined in .env');
 }
@@ -53,16 +44,18 @@ export const authOptions: NextAuthOptions = {
         }
 
         // 2. التحقق من تطابق الهاش المشفر عبر Bcrypt
-        const isPasswordValid = await bcrypt.compare(
-          credentials.password,
-          user.password
-        );
+        const isPasswordValid = await bcrypt.compare(credentials.password, user.password);
 
         if (!isPasswordValid) {
           throw new Error('Invalid email or password.');
         }
 
-        // 3. إرجاع بيانات المستخدم الآمنة فقط
+        // 3. منع الحسابات المحظورة من لوحة التحكم
+        if (user.isBanned) {
+          throw new Error('This account has been suspended.');
+        }
+
+        // 4. إرجاع بيانات المستخدم الآمنة فقط
         return {
           id: user.id,
           name: user.name,
@@ -73,14 +66,48 @@ export const authOptions: NextAuthOptions = {
     }),
   ],
   pages: {
-    signIn: '/admin/login',
-    error: '/admin/login',
+    // صفحة دخول المستخدمين (صفحة /admin/login خاصة بلوحة التحكم فقط)
+    signIn: '/auth/login',
+    error: '/auth/login',
   },
   callbacks: {
+    async signIn({ user, account }) {
+      if (account?.provider !== 'google') return true;
+      const email = user.email?.trim().toLowerCase();
+      if (!email) return false;
+
+      try {
+        // حفظ مستخدمي Google في قاعدة البيانات حتى يظهروا في إدارة المستخدمين
+        const existing = await db.user.findUnique({ where: { email } });
+        if (existing?.isBanned) return false;
+        if (!existing) {
+          await db.user.create({ data: { email, name: user.name ?? null } });
+        }
+      } catch (error) {
+        console.error('Failed to sync Google user:', error);
+      }
+      return true;
+    },
     async jwt({ token, user }) {
       if (user) {
         token.id = user.id;
         token.role = (user as { role?: string }).role || 'USER';
+
+        const email = user.email?.trim().toLowerCase();
+        if (email) {
+          try {
+            const dbUser = await db.user.findUnique({
+              where: { email },
+              select: { id: true, role: true },
+            });
+            if (dbUser) {
+              token.id = dbUser.id;
+              token.role = dbUser.role;
+            }
+          } catch {
+            // keep the provider values
+          }
+        }
       }
       return token;
     },

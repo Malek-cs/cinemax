@@ -21,13 +21,35 @@ function withKey(params: Record<string, unknown> = {}) {
 
 export async function getTrending(
   type: 'movie' | 'tv' | 'all' = 'all',
-  timeWindow: 'day' | 'week' = 'week'
+  timeWindow: 'day' | 'week' = 'week',
+  page = 1
 ): Promise<(Movie & Series)[]> {
   const { data } = await api.get<TMDBResponse<Movie & Series>>(
     `/trending/${type}/${timeWindow}`,
-    { params: withKey() }
+    { params: withKey({ page }) }
   );
   return data.results;
+}
+
+export type CatalogList = 'popular' | 'trending' | 'top_rated' | 'latest';
+
+const CATALOG_PATHS: Record<CatalogList, Record<'movie' | 'tv', string>> = {
+  popular: { movie: '/movie/popular', tv: '/tv/popular' },
+  trending: { movie: '/trending/movie/week', tv: '/trending/tv/week' },
+  top_rated: { movie: '/movie/top_rated', tv: '/tv/top_rated' },
+  latest: { movie: '/movie/now_playing', tv: '/tv/on_the_air' },
+};
+
+/** One page of a TMDB list (TMDB serves at most 500 pages of 20 titles). */
+export async function getCatalogPage(
+  type: 'movie' | 'tv',
+  list: CatalogList,
+  page = 1
+): Promise<TMDBResponse<Movie & Series>> {
+  const { data } = await api.get<TMDBResponse<Movie & Series>>(CATALOG_PATHS[list][type], {
+    params: withKey({ page }),
+  });
+  return data;
 }
 
 export async function getMovieDetails(id: string | number): Promise<Movie> {

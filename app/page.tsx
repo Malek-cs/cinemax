@@ -27,6 +27,12 @@ const GENRES = [
   { id: 10751, name: 'Family' },
 ];
 
+// A different hero on each request. The page is rendered per request on the
+// server (it reads searchParams), so this runs once per visit, not on re-render.
+function pickHeroIndex(count: number): number {
+  return Math.floor(Math.random() * count);
+}
+
 interface HomePageProps {
   searchParams: Promise<{ genre?: string }>;
 }
@@ -69,7 +75,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       : getTopRated('movie'),
   ]);
 
-  const heroIndex = Math.floor(Math.random() * Math.min(trending.length, 10));
+  const heroIndex = pickHeroIndex(Math.min(trending.length, 10));
   const hero = trending[heroIndex];
 
   return (

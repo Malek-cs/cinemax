@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
 import EmbedPlayer from './EmbedPlayer';
 import EpisodeSelector from './EpisodeSelector';
@@ -38,7 +38,7 @@ export default function WatchClient({
   const savedKey = useRef<string>('');
 
   useEffect(() => {
-    const key = `${tmdbId}-${type}-${season}-${episode}`;
+    const key = `${tmdbId}-${type}-${season}-${episode}-${session?.user?.email ?? ''}`;
     if (savedKey.current === key) return;
     savedKey.current = key;
 
@@ -57,11 +57,39 @@ export default function WatchClient({
     );
   }, [tmdbId, type, title, posterPath, backdropPath, season, episode, session]);
 
+  const selectEpisode = useCallback(
+    (s: number, e: number) => {
+      setSeason(s);
+      setEpisode(e);
+      // تحديث الرابط حتى تبقى الحلقة نفسها بعد إعادة تحميل الصفحة أو مشاركتها
+      window.history.replaceState(null, '', `/watch/${tmdbId}?type=tv&season=${s}&episode=${e}`);
+    },
+    [tmdbId]
+  );
+
   function handleEpisodeSelect(s: number, e: number) {
-    setSeason(s);
-    setEpisode(e);
+    selectEpisode(s, e);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
+
+  // الحلقة التالية: في نفس الموسم، أو الحلقة الأولى من الموسم التالي
+  const seasons = (series?.seasons ?? []).filter((s) => s.season_number > 0);
+  const currentSeasonInfo = seasons.find((s) => s.season_number === season);
+  const nextSeasonInfo = seasons.find((s) => s.season_number === season + 1);
+  let next: { season: number; episode: number } | null = null;
+  if (type === 'tv') {
+    if (currentSeasonInfo && episode < currentSeasonInfo.episode_count) {
+      next = { season, episode: episode + 1 };
+    } else if (nextSeasonInfo && nextSeasonInfo.episode_count > 0) {
+      next = { season: season + 1, episode: 1 };
+    }
+  }
+
+  const nextSeason = next?.season;
+  const nextEpisode = next?.episode;
+  const handleNextEpisode = useCallback(() => {
+    if (nextSeason && nextEpisode) selectEpisode(nextSeason, nextEpisode);
+  }, [nextSeason, nextEpisode, selectEpisode]);
 
   return (
     <div className="space-y-4">
@@ -82,12 +110,14 @@ export default function WatchClient({
         season={season}
         episode={episode}
         title={title}
+        nextEpisodeLabel={next ? `الموسم ${next.season} · الحلقة ${next.episode}` : null}
+        onNextEpisode={next ? handleNextEpisode : undefined}
       />
 
-      {type === 'tv' && series?.seasons && series.seasons.length > 0 && (
+      {type === 'tv' && seasons.length > 0 && (
         <EpisodeSelector
           seriesId={tmdbId}
-          seasons={series.seasons}
+          seasons={series?.seasons ?? []}
           currentSeason={season}
           currentEpisode={episode}
           onSelect={handleEpisodeSelect}

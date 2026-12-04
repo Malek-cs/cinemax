@@ -21,18 +21,31 @@ export default function EpisodeSelector({
 }: EpisodeSelectorProps) {
   const validSeasons = seasons.filter((s) => s.season_number > 0);
   const [activeSeason, setActiveSeason] = useState(currentSeason);
-  const [episodes, setEpisodes] = useState<Episode[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState<{ season: number; episodes: Episode[] } | null>(null);
+
+  // عند الانتقال تلقائياً لموسم جديد (الحلقة التالية) يتبعه تبويب المواسم
+  const [prevCurrentSeason, setPrevCurrentSeason] = useState(currentSeason);
+  if (prevCurrentSeason !== currentSeason) {
+    setPrevCurrentSeason(currentSeason);
+    setActiveSeason(currentSeason);
+  }
+
+  const loading = !loaded || loaded.season !== activeSeason;
+  const episodes = loaded && !loading ? loaded.episodes : [];
 
   useEffect(() => {
-    setLoading(true);
+    let ignore = false;
     fetch(`/api/season?id=${seriesId}&season=${activeSeason}`)
       .then((r) => r.json())
       .then((data) => {
-        setEpisodes(data.episodes ?? []);
-        setLoading(false);
+        if (!ignore) setLoaded({ season: activeSeason, episodes: data.episodes ?? [] });
       })
-      .catch(() => setLoading(false));
+      .catch(() => {
+        if (!ignore) setLoaded({ season: activeSeason, episodes: [] });
+      });
+    return () => {
+      ignore = true;
+    };
   }, [seriesId, activeSeason]);
 
   return (
