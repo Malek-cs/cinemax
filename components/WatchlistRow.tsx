@@ -1,43 +1,40 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { getWatchlist, removeFromWatchlist, updateWatchlistEntry } from '@/lib/watchlist';
+import { WATCHLIST_KEY, getWatchlist, parseWatchlist, removeFromWatchlist, updateWatchlistEntry } from '@/lib/watchlist';
 import type { WatchlistEntry } from '@/lib/watchlist';
+import { useStoredValue } from '@/lib/useStoredValue';
 import { getImageUrl } from '@/lib/utils';
 
 export default function WatchlistRow() {
-  const [list, setList] = useState<WatchlistEntry[]>([]);
-  const [mounted, setMounted] = useState(false);
+  const raw = useStoredValue(WATCHLIST_KEY);
+  const list = useMemo(() => parseWatchlist(raw), [raw]);
 
   useEffect(() => {
-    setMounted(true);
-    const entries = getWatchlist();
-    setList(entries);
-
-    // Hydrate any old entries that are missing posterPath or title
-    const stale = entries.filter((e) => !e.posterPath || !e.title);
+    // Hydrate any old entries that are missing posterPath or title (once per page load)
+    const stale = getWatchlist().filter((e) => !e.posterPath || !e.title);
     if (stale.length === 0) return;
 
     Promise.all(
       stale.map((e) =>
         fetch(`/api/media?id=${e.id}&type=${e.type}`)
-          .then((r) => r.json())
-          .then((d) => ({ ...e, posterPath: d.posterPath ?? null, title: d.title ?? e.title ?? '' }))
-          .catch(() => e)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => (d ? { ...e, posterPath: d.posterPath ?? e.posterPath ?? null, title: d.title || e.title || '' } : null))
+          .catch(() => null)
       )
     ).then((hydrated) => {
-      hydrated.forEach(updateWatchlistEntry);
-      setList(getWatchlist());
+      hydrated.forEach((entry) => {
+        if (entry) updateWatchlistEntry(entry);
+      });
     });
   }, []);
 
-  if (!mounted || list.length === 0) return null;
+  if (list.length === 0) return null;
 
   function handleRemove(id: number, type: string) {
     removeFromWatchlist(id, type);
-    setList((prev) => prev.filter((i) => !(i.id === id && i.type === type)));
   }
 
   return (

@@ -1,3 +1,5 @@
+import { notifyStorageChange } from './useStoredValue';
+
 export interface WatchlistEntry {
   id: number;
   type: 'movie' | 'tv';
@@ -5,12 +7,23 @@ export interface WatchlistEntry {
   posterPath: string | null;
 }
 
-const KEY = 'cinemax_watchlist';
+export const WATCHLIST_KEY = 'cinemax_watchlist';
+const KEY = WATCHLIST_KEY;
+
+export function parseWatchlist(raw: string | null): WatchlistEntry[] {
+  if (!raw) return [];
+  try {
+    const list = JSON.parse(raw);
+    return Array.isArray(list) ? (list as WatchlistEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 export function getWatchlist(): WatchlistEntry[] {
   if (typeof window === 'undefined') return [];
   try {
-    return JSON.parse(localStorage.getItem(KEY) || '[]') as WatchlistEntry[];
+    return parseWatchlist(localStorage.getItem(KEY));
   } catch {
     return [];
   }
@@ -27,12 +40,14 @@ export function toggleWatchlist(entry: WatchlistEntry): boolean {
     ? list.filter((i) => !(i.id === entry.id && i.type === entry.type))
     : [...list, entry];
   localStorage.setItem(KEY, JSON.stringify(updated));
+  notifyStorageChange();
   return !exists;
 }
 
 export function removeFromWatchlist(id: number, type: string): void {
   const updated = getWatchlist().filter((i) => !(i.id === id && i.type === type));
   localStorage.setItem(KEY, JSON.stringify(updated));
+  notifyStorageChange();
 }
 
 export function updateWatchlistEntry(entry: WatchlistEntry): void {
@@ -41,4 +56,5 @@ export function updateWatchlistEntry(entry: WatchlistEntry): void {
     i.id === entry.id && i.type === entry.type ? entry : i
   );
   localStorage.setItem(KEY, JSON.stringify(list));
+  notifyStorageChange();
 }

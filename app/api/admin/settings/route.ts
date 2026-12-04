@@ -1,38 +1,30 @@
 import { NextResponse } from 'next/server';
+import { requireAdmin } from '@/lib/adminAuth';
+import { getMaintenanceMode, setMaintenanceMode } from '@/lib/settings';
 
-// متغيرات مؤقتة لحفظ الإعدادات في الذاكرة لتجربة الواجهة
-// يجب استبدال هذا بربط حقيقي مع قاعدة البيانات (مثل Prisma أو Firebase)
-let globalSettings = {
-  maintenanceMode: false,
-  defaultServer: "1"
-};
+// جلب الإعدادات الحالية من قاعدة البيانات
+export async function GET(req: Request) {
+  const denied = requireAdmin(req);
+  if (denied) return denied;
 
-// جلب الإعدادات الحالية عند تحميل الصفحة
-export async function GET() {
-  return NextResponse.json(globalSettings, { status: 200 });
+  return NextResponse.json({ maintenanceMode: await getMaintenanceMode() });
 }
 
-// حفظ وتحديث الإعدادات عند الضغط على زر Save
+// حفظ الإعدادات عند الضغط على زر Save
 export async function PATCH(req: Request) {
+  const denied = requireAdmin(req);
+  if (denied) return denied;
+
   try {
-    const body = await req.json();
-    const { maintenanceMode, defaultServer } = body;
+    const body = await req.json().catch(() => null);
+    if (typeof body?.maintenanceMode !== 'boolean') {
+      return NextResponse.json({ error: 'maintenanceMode must be true or false' }, { status: 400 });
+    }
 
-    // تحديث الإعدادات (هنا تضع كود قاعدة البيانات الخاص بك)
-    // مثال: await db.settings.update({ ... })
-    globalSettings = { 
-      maintenanceMode: maintenanceMode ?? globalSettings.maintenanceMode, 
-      defaultServer: defaultServer ?? globalSettings.defaultServer 
-    };
-
-    return NextResponse.json(
-      { success: true, message: 'Settings updated successfully' }, 
-      { status: 200 }
-    );
+    await setMaintenanceMode(body.maintenanceMode);
+    return NextResponse.json({ success: true, maintenanceMode: body.maintenanceMode });
   } catch (error) {
-    return NextResponse.json(
-      { error: 'Failed to update settings' }, 
-      { status: 500 }
-    );
+    console.error('Failed to update settings:', error);
+    return NextResponse.json({ error: 'Failed to update settings' }, { status: 500 });
   }
 }

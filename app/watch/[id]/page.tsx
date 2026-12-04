@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { getMovieDetails, getSeriesDetails } from '@/lib/tmdb';
 import { getImageUrl, formatRuntime } from '@/lib/utils';
 import WatchClient from '@/components/WatchClient';
@@ -35,26 +35,24 @@ export default async function WatchPage({ params, searchParams }: Props) {
   const { type, season, episode } = await searchParams;
   const isTV = type === 'tv';
 
-  let details: Movie | Series;
+  if (!/^\d+$/.test(id)) notFound();
+
+  let details: Movie | Series | null = null;
   if (isTV) {
-    details = await getSeriesDetails(id);
+    details = await getSeriesDetails(id).catch(() => null);
   } else {
-    try {
-      details = await getMovieDetails(id);
-    } catch {
-      // Not a movie — check if it's a TV show and redirect with correct type
-      try {
-        await getSeriesDetails(id);
-        redirect(`/watch/${id}?type=tv`);
-      } catch {
-        // Neither movie nor TV — 404
-        throw new Error(`Content not found: ${id}`);
-      }
+    details = await getMovieDetails(id).catch(() => null);
+    if (!details) {
+      // Not a movie — if it's a TV show, redirect with the correct type.
+      // redirect() works by throwing, so it must stay outside try/catch.
+      const series = await getSeriesDetails(id).catch(() => null);
+      if (series) redirect(`/watch/${id}?type=tv`);
     }
   }
+  if (!details) notFound();
   const title = getTitle(details);
-  const initialSeason = season ? parseInt(season) : 1;
-  const initialEpisode = episode ? parseInt(episode) : 1;
+  const initialSeason = Math.max(1, parseInt(season ?? '', 10) || 1);
+  const initialEpisode = Math.max(1, parseInt(episode ?? '', 10) || 1);
   const imdbId = isTV
     ? (details as Series).external_ids?.imdb_id
     : (details as Movie).imdb_id;

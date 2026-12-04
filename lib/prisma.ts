@@ -1,5 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 
+// One PrismaClient per process. In development, keep it on globalThis so hot
+// reloads do not open a new connection pool each time.
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
 };

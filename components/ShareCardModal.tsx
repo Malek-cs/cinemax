@@ -27,10 +27,9 @@ export default function ShareCardModal({
   const [cardDataUrl, setCardDataUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isOpen) {
-      setCardDataUrl(null);
-      return;
-    }
+    // البطاقة تُرسم من جديد عند كل فتح، ومؤشر التحميل يظهر أثناء الرسم
+    // فلا حاجة لمسح البطاقة السابقة عند الإغلاق
+    if (!isOpen) return;
 
     const drawCard = async () => {
       setGenerating(true);
@@ -197,6 +196,8 @@ export default function ShareCardModal({
               <span className="text-xs text-gray-500">Generating HD Card...</span>
             </div>
           ) : (
+            // A generated data: URL, which next/image cannot optimize
+            // eslint-disable-next-line @next/next/no-img-element
             <img src={cardDataUrl} alt="Preview" className="w-full h-full object-contain" />
           )}
         </div>

@@ -7,6 +7,7 @@ import { ToastProvider } from '@/components/ToastProvider';
 import { LanguageProvider } from '@/context/LanguageContext';
 import BackToTop from '@/components/BackToTop';
 import BottomNav from '@/components/BottomNav';
+import SiteFooter from '@/components/SiteFooter';
 
 const dmSans = DM_Sans({ subsets: ['latin'] });
 
@@ -43,10 +44,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <Navbar />
               </div>
               <main className="pb-16 md:pb-0">{children}</main>
-              <footer className="border-t border-white/5 mt-16 py-8 px-4 text-center text-gray-600 text-sm">
-                <p>© {new Date().getFullYear()} CineMay. All rights reserved.</p>
-                <p className="mt-1 text-xs text-gray-700">Powered by Stinson boy.</p>
-              </footer>
+              <SiteFooter />
               <BackToTop />
               <BottomNav />
             </ToastProvider>

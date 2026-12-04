@@ -1,32 +1,25 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useMemo } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { getWatchHistory, removeFromWatchHistory } from '@/lib/watchHistory';
-import type { WatchHistoryItem } from '@/lib/watchHistory';
+import { getWatchHistoryKey, parseWatchHistory, removeFromWatchHistory } from '@/lib/watchHistory';
+import { useStoredValue } from '@/lib/useStoredValue';
 import { getImageUrl } from '@/lib/utils';
 
 export default function ContinueWatchingRow() {
   const { data: session } = useSession();
-  const [history, setHistory] = useState<WatchHistoryItem[]>([]);
-  const [isReady, setIsReady] = useState(false);
+  const userEmail = session?.user?.email ?? undefined;
 
-  useEffect(() => {
-    // جلب البيانات من الـ LocalStorage بعد تحميل الصفحة
-    const userEmail = session?.user?.email ?? undefined;
-    const items = getWatchHistory(userEmail);
-    setHistory(items);
-    setIsReady(true);
-  }, [session?.user?.email]);
+  // سجل المشاهدة من الـ LocalStorage (فارغ أثناء العرض على الخادم)
+  const raw = useStoredValue(getWatchHistoryKey(userEmail));
+  const history = useMemo(() => parseWatchHistory(raw), [raw]);
 
-  if (!isReady || history.length === 0) return null;
+  if (history.length === 0) return null;
 
   function handleRemove(id: number, type: 'movie' | 'tv') {
-    const userEmail = session?.user?.email ?? undefined;
     removeFromWatchHistory(id, type, userEmail);
-    setHistory((prev) => prev.filter((h) => !(h.id === id && h.type === type)));
   }
 
   return (

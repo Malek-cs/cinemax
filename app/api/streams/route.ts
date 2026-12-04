@@ -1,70 +1,62 @@
 import { NextResponse } from 'next/server';
-import { PrismaClient } from '@prisma/client';
+import { db } from '@/lib/prisma';
+import { DEFAULT_GATEWAYS, buildSources, isSafeHttpUrl } from '@/lib/servers';
+import type { GatewayPattern, StreamSource } from '@/lib/servers';
 
-const prisma = new PrismaClient();
+function positiveInt(value: string | null, fallback: number): number {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : fallback;
+}
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
-  const tmdbId = searchParams.get('tmdbId');
-  const type = searchParams.get('type'); // 'movie' or 'tv'
-  const season = searchParams.get('season') || '1';
-  const episode = searchParams.get('episode') || '1';
+  const tmdbId = searchParams.get('tmdbId') ?? '';
+  const type = searchParams.get('type');
+  const season = positiveInt(searchParams.get('season'), 1);
+  const episode = positiveInt(searchParams.get('episode'), 1);
+  const imdbParam = searchParams.get('imdbId');
+  const imdbId = imdbParam && /^tt\d+$/.test(imdbParam) ? imdbParam : null;
 
-  if (!tmdbId || !type) {
-    return NextResponse.json({ servers: [] });
+  if (!/^\d+$/.test(tmdbId) || (type !== 'movie' && type !== 'tv')) {
+    return NextResponse.json({ error: 'A numeric tmdbId and a type of movie or tv are required' }, { status: 400 });
   }
+
+  const params = { tmdbId, imdbId, season, episode, origin: new URL(req.url).origin };
+  let custom: StreamSource[] = [];
+  let gateways: GatewayPattern[] = [];
 
   try {
-    // 1. البحث في الاستثناءات (إذا قمت بإضافة سيرفر مخصص لهذا الفيلم من لوحة التحكم)
-    const customStreams = await prisma.customStreamOverride.findMany({
+    // 1. السيرفرات المخصصة لهذا الفيلم / هذه الحلقة (من صفحة Add New Stream)
+    const overrides = await db.customStreamOverride.findMany({
       where: {
-        tmdbId: parseInt(tmdbId),
+        tmdbId: Number(tmdbId),
         mediaType: type,
-        ...(type === 'tv' ? { season: parseInt(season), episode: parseInt(episode) } : {})
-      }
+        ...(type === 'tv' ? { season, episode } : {}),
+      },
+      orderBy: { createdAt: 'asc' },
     });
+    custom = overrides
+      .filter((o) => isSafeHttpUrl(o.customUrl))
+      .map((o) => ({ name: o.serverName, url: o.customUrl }));
 
-    if (customStreams.length > 0) {
-      const servers = customStreams.map(s => ({
-        name: s.serverName,
-        url: s.customUrl
-      }));
-      return NextResponse.json({ servers });
-    }
-
-    // 2. البحث في السيرفرات العامة للموقع (إذا تمت إضافتها في لوحة التحكم - جدول StreamGateway)
-    const globalStreams = await prisma.streamGateway.findMany({
+    // 2. السيرفرات العامة المفعّلة (من صفحة Stream Gateways)
+    gateways = await db.streamGateway.findMany({
       where: { isActive: true },
-      orderBy: { order: 'asc' }
+      orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
+      select: { name: true, moviePattern: true, tvPattern: true },
     });
-
-    if (globalStreams.length > 0) {
-      const servers = globalStreams.map(g => {
-         let url = type === 'movie' ? g.moviePattern : g.tvPattern;
-         url = url.replace('{tmdbId}', tmdbId)
-                  .replace('{season}', season)
-                  .replace('{episode}', episode);
-         return { name: g.name, url };
-      });
-      return NextResponse.json({ servers });
-    }
-
-    // 3. السيرفر الأساسي والافتراضي (VidSrc VIP) إذا كانت قاعدة البيانات فارغة
-    return NextResponse.json({
-      servers: [
-        {
-          name: 'Server 1 (VidSrc VIP)',
-          url: type === 'movie' 
-            ? `https://vidsrc.to/embed/movie/${tmdbId}`
-            : `https://vidsrc.to/embed/tv/${tmdbId}/${season}/${episode}`
-        }
-      ]
-    });
-
   } catch (error) {
-    console.error("Error fetching streams:", error);
-    return NextResponse.json({ servers: [] });
-  } finally {
-    await prisma.$disconnect();
+    console.error('Error fetching streams from the database:', error);
   }
+
+  // 3. السيرفرات الافتراضية إذا لم يتم إعداد أي سيرفر في قاعدة البيانات
+  if (gateways.length === 0) gateways = DEFAULT_GATEWAYS;
+
+  // السيرفرات المخصصة أولاً، ثم العامة كبدائل احتياطية (بدون تكرار)
+  const seen = new Set<string>();
+  const servers = [...custom, ...buildSources(gateways, type, params)].filter((s) =>
+    seen.has(s.url) ? false : (seen.add(s.url), true)
+  );
+
+  return NextResponse.json({ servers });
 }

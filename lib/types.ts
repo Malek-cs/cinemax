@@ -93,3 +93,14 @@ export interface TMDBResponse<T> {
   total_results: number;
   page: number;
 }
+
+// Compact media item returned by /api/admin/tmdb for the admin pages.
+export interface AdminMediaItem {
+  id: number;
+  type: 'movie' | 'tv';
+  title: string;
+  posterPath: string | null;
+  rating: number;
+  year: string;
+  imdbId?: string | null;
+}

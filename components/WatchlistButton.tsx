@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { isInWatchlist, toggleWatchlist } from '@/lib/watchlist';
+import { WATCHLIST_KEY, parseWatchlist, toggleWatchlist } from '@/lib/watchlist';
+import { useStoredValue } from '@/lib/useStoredValue';
 import { useToast } from './ToastProvider';
 
 interface WatchlistButtonProps {
@@ -12,18 +12,14 @@ interface WatchlistButtonProps {
 }
 
 export default function WatchlistButton({ id, type, title, posterPath }: WatchlistButtonProps) {
-  const [isListed, setIsListed] = useState(false);
+  const raw = useStoredValue(WATCHLIST_KEY);
+  const isListed = parseWatchlist(raw).some((i) => i.id === id && i.type === type);
   const { addToast } = useToast();
-
-  useEffect(() => {
-    setIsListed(isInWatchlist(id, type));
-  }, [id, type]);
 
   function toggle(e: React.MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
     const next = toggleWatchlist({ id, type, title, posterPath });
-    setIsListed(next);
     addToast(next ? 'Added to My List' : 'Removed from My List', next ? 'success' : 'info');
   }
 
